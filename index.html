@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dashboard de Usuários</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+<style>[x-cloak]{display:none!important}</style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800">
+
+<div x-data="dashboard()" x-cloak class="max-w-6xl mx-auto p-6">
+
+  <header class="flex items-center justify-between mb-6">
+    <div>
+      <h1 class="text-2xl font-bold">Dashboard de Usuários</h1>
+      <p class="text-sm text-slate-500">Gerencie cadastros, credenciamento e participações.</p>
+    </div>
+    <button @click="openCreate()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg shadow">
+      + Novo usuário
+    </button>
+  </header>
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+    <div class="bg-white rounded-xl p-4 shadow-sm">
+      <p class="text-xs text-slate-500 uppercase">Total</p>
+      <p class="text-2xl font-bold" x-text="users.length"></p>
+    </div>
+    <div class="bg-white rounded-xl p-4 shadow-sm">
+      <p class="text-xs text-slate-500 uppercase">Credenciados</p>
+      <p class="text-2xl font-bold text-emerald-600" x-text="users.filter(u=>u.credencia).length"></p>
+    </div>
+    <div class="bg-white rounded-xl p-4 shadow-sm">
+      <p class="text-xs text-slate-500 uppercase">Pendentes</p>
+      <p class="text-2xl font-bold text-amber-600" x-text="users.filter(u=>!u.credencia).length"></p>
+    </div>
+    <div class="bg-white rounded-xl p-4 shadow-sm">
+      <p class="text-xs text-slate-500 uppercase">Participações</p>
+      <p class="text-2xl font-bold" x-text="users.reduce((s,u)=>s+(u.participacao?.length||0),0)"></p>
+    </div>
+  </div>
+
+  <!-- Search -->
+  <div class="mb-4">
+    <input x-model="search" type="text" placeholder="Buscar por nome, email ou code..."
+      class="w-full px-4 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+  </div>
+
+  <!-- Table -->
+  <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-slate-50 text-slate-600 text-left">
+        <tr>
+          <th class="px-4 py-3">Nome</th>
+          <th class="px-4 py-3">Email</th>
+          <th class="px-4 py-3">Code</th>
+          <th class="px-4 py-3">Participações</th>
+          <th class="px-4 py-3">Credencia</th>
+          <th class="px-4 py-3 text-right">Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="u in filtered()" :key="u.id">
+          <tr class="border-t border-slate-100 hover:bg-slate-50">
+            <td class="px-4 py-3 font-medium" x-text="u.nome"></td>
+            <td class="px-4 py-3 text-slate-600" x-text="u.email"></td>
+            <td class="px-4 py-3 font-mono text-xs text-slate-500" x-text="u.code"></td>
+            <td class="px-4 py-3">
+              <span class="inline-block bg-slate-100 rounded px-2 py-0.5 text-xs" x-text="(u.participacao||[]).length + ' evento(s)'"></span>
+            </td>
+            <td class="px-4 py-3">
+              <button @click="toggleCredencia(u)"
+                :class="u.credencia ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'"
+                class="px-2 py-1 rounded-full text-xs font-medium">
+                <span x-text="u.credencia ? '✓ Credenciado' : '○ Pendente'"></span>
+              </button>
+            </td>
+            <td class="px-4 py-3 text-right space-x-2">
+              <button @click="openEdit(u)" class="text-indigo-600 hover:underline">Editar</button>
+              <button @click="remove(u)" class="text-red-600 hover:underline">Excluir</button>
+            </td>
+          </tr>
+        </template>
+        <tr x-show="filtered().length === 0">
+          <td colspan="6" class="px-4 py-8 text-center text-slate-400">Nenhum usuário encontrado.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Modal -->
+  <div x-show="modal" x-transition class="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6" @click.outside="modal=false">
+      <h2 class="text-lg font-bold mb-4" x-text="form.id ? 'Editar usuário' : 'Novo usuário'"></h2>
+      <form @submit.prevent="save()" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Nome</label>
+          <input x-model="form.nome" required maxlength="80" class="w-full px-3 py-2 rounded border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Email</label>
+          <input x-model="form.email" type="email" required maxlength="40" class="w-full px-3 py-2 rounded border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Code</label>
+          <input x-model="form.code" class="w-full px-3 py-2 rounded border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" />
+        </div>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" x-model="form.credencia" class="rounded" />
+          <span class="text-sm">Credenciado</span>
+        </label>
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" @click="modal=false" class="px-4 py-2 rounded text-slate-600 hover:bg-slate-100">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded bg-indigo-600 text-white hover:bg-indigo-700">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function dashboard() {
+  return {
+    search: '',
+    modal: false,
+    form: {},
+    users: JSON.parse(localStorage.getItem('users') || 'null') || [
+      { id: 1, nome: 'Ana Souza',   email: 'ana@exemplo.com',   credencia: true,  code: 'A1B2', participacao: ['Evento 2024','Workshop'] },
+      { id: 2, nome: 'Bruno Lima',  email: 'bruno@exemplo.com', credencia: false, code: 'C3D4', participacao: [] },
+      { id: 3, nome: 'Carla Dias',  email: 'carla@exemplo.com', credencia: true,  code: 'E5F6', participacao: ['Meetup'] },
+    ],
+    persist() { localStorage.setItem('users', JSON.stringify(this.users)); },
+    filtered() {
+      const q = this.search.toLowerCase();
+      return this.users.filter(u =>
+        u.nome.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.code||'').toLowerCase().includes(q)
+      );
+    },
+    openCreate() {
+      this.form = { nome:'', email:'', code:'', credencia:false, participacao:[] };
+      this.modal = true;
+    },
+    openEdit(u) { this.form = { ...u }; this.modal = true; },
+    save() {
+      if (this.form.id) {
+        const i = this.users.findIndex(u => u.id === this.form.id);
+        this.users[i] = { ...this.form };
+      } else {
+        this.form.id = Date.now();
+        this.form.code = this.form.code || Math.random().toString(36).slice(2,6).toUpperCase();
+        this.users.push({ ...this.form });
+      }
+      this.persist();
+      this.modal = false;
+    },
+    toggleCredencia(u) { u.credencia = !u.credencia; this.persist(); },
+    remove(u) {
+      if (!confirm(`Excluir ${u.nome}?`)) return;
+      this.users = this.users.filter(x => x.id !== u.id);
+      this.persist();
+    },
+  }
+}
+</script>
+</body>
+</html>
